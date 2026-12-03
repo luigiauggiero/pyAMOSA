@@ -216,7 +216,7 @@ class Optimizer:
                 lb = problem.lower_bound[i]
                 ub = problem.upper_bound[i]
                 tp = problem.types[i]
-                narrow_interval = ((ub - lb) == 1) if tp == Type.INTEGER else ((ub - lb) <= np.finfo(float).eps)
+                narrow_interval = ((ub - lb) == 1 or (ub == lb)) if tp == Type.INTEGER else ((ub - lb) <= np.finfo(float).eps)
                 if narrow_interval:
                     z["x"][i] = lb
                 else:
