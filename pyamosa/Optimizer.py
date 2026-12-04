@@ -144,7 +144,11 @@ class Optimizer:
                 if k_s_dominating_y >= 1:
                     delta_dom = [Optimizer.domination_amount(s, new_point, fitness_range) for s in s_dominating_y]
                     if Optimizer.accept(Optimizer.sigmoid(min(delta_dom))):
-                        current_point = self.archive.candidate_solutions[np.argmin(delta_dom)]
+                        # AMOSA: jump to the archive point that dominates new_point with the minimum domination amount
+                        current_point = s_dominating_y[np.argmin(delta_dom)]
+                    else:
+                        # AMOSA: otherwise new_point (which dominates current_point) becomes the current point
+                        current_point = new_point
                 elif (k_s_dominating_y == 0 and k_s_dominated_by_y == 0) or k_s_dominated_by_y >= 1:
                     self.archive.add(new_point)
                     current_point = new_point
