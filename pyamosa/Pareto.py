@@ -164,9 +164,8 @@ class Pareto:
         if len(self.candidate_solutions) == 0:
             self.candidate_solutions.append(x)
         else:
-            for y in self.candidate_solutions:
-                if Pareto.dominates(x, y):
-                    self.candidate_solutions.remove(y)
+            # do not remove items from the list while iterating over it: build the filtered list instead
+            self.candidate_solutions = [y for y in self.candidate_solutions if not Pareto.dominates(x, y)]
             if not any(Pareto.dominates(y, x) or Pareto.is_the_same(x, y) for y in self.candidate_solutions):
                 self.candidate_solutions.append(x)
                 
