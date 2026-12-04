@@ -206,7 +206,9 @@ class Optimizer:
     
     @staticmethod
     def domination_amount(x, y, r):
-        return np.prod([abs(i - j) / k if k != 0 else 0 for i, j, k in zip(x["f"], y["f"], r)])
+        # AMOSA: product over the objectives in which x and y differ (objectives with equal value or zero range are skipped)
+        terms = [abs(i - j) / k for i, j, k in zip(x["f"], y["f"], r) if k != 0 and i != j]
+        return np.prod(terms) if len(terms) > 0 else 0
 
     
     def random_perturbation(self, problem, s, strength):
