@@ -73,47 +73,56 @@ class Pareto:
         return np.nansum([np.nanmin([np.linalg.norm(p - q) for q in reference[:]]) for p in evolved[:]]) / len(evolved)
         
     @staticmethod
+    def normalized_objectives(points, rel_tol = 1e-12):
+        """Objectives of the points scaled to [0, 1] on the set itself. Objectives with (almost) no spread are mapped to 0
+        and do not contribute to distances. Without normalization, distances are dominated by the objective with the
+        largest scale (e.g. gate counts in the hundreds vs. error probabilities below 0.05)."""
+        F = np.array([p["f"] for p in points], dtype = float)
+        lo, hi = np.nanmin(F, axis = 0), np.nanmax(F, axis = 0)
+        span = hi - lo
+        tol = rel_tol * np.maximum(1.0, np.maximum(np.abs(lo), np.abs(hi)))
+        return (F - lo) / np.where(span > tol, span, 1.0)
+
+    @staticmethod
+    def medoid(F, members):
+        """Index (among members) of the point with the minimum sum of distances to the other members, on normalized objectives."""
+        if len(members) == 1:
+            return members[0]
+        sub = F[members]
+        d = np.sqrt(((sub[:, None, :] - sub[None, :, :]) ** 2).sum(axis = 2)).sum(axis = 1)
+        return members[int(np.argmin(d))]
+
+    @staticmethod
     def centroid_of_set(input_set):
-        d = np.array([np.nansum([np.nan if np.array_equal(np.array(i["x"]), np.array(j["x"])) else np.linalg.norm(np.array(i["f"]) - np.array(j["f"])) for j in input_set]) for i in input_set])
-        return input_set[np.nanargmin(d)]
+        F = Pareto.normalized_objectives(input_set)
+        return input_set[Pareto.medoid(F, list(range(len(input_set))))]
     
     @staticmethod
     def kmeans_clustering(set_of_points, num_of_clusters, max_iterations):
         assert max_iterations > 0
         if 1 < num_of_clusters < len(set_of_points):
-            # Initialize the centroids, using the "k-means++" method, where a random datapoint is selected as the first,
-            # then the rest are initialized w/ probabilities proportional to their distances to the first
-            # Pick a random point from train data for first centroid
-            centroids = [random.choice(set_of_points)]
-            for _ in trange(num_of_clusters - 1, desc = "Centroids", leave = False, bar_format="{desc:30} {percentage:3.0f}% |{bar:40}{r_bar}{bar:-10b}"):
-                # Calculate normalized distances from points to the centroids
-                dists = np.array([np.nansum([np.linalg.norm(np.array(centroid["f"]) - np.array(p["f"])) for centroid in centroids]) for p in set_of_points])
-                try:
-                    normalized_dists = dists / np.nansum(dists)
-                    # Choose remaining points based on their distances
-                    new_centroid_idx = np.random.choice(range(len(set_of_points)), size = 1, p = normalized_dists)[0]  # Indexed @ zero to get val, not array of val
-                    centroids += [set_of_points[new_centroid_idx]]
-                except (RuntimeWarning, RuntimeError, FloatingPointError) as e:
-                    print(e)
-                    # print(f"Archive: {set_of_points}")
-                    # print(f"Centroids: {centroids}")
-                    # print(f"Distance: {dists}")
-                    # print(f"Normalized distance: {dists / np.nansum(dists)}")
-                    exit()
-            # Iterate, adjusting centroids until converged or until passed max_iter
-            for _ in trange(max_iterations, desc = "K-means", leave = False, bar_format="{desc:30} {percentage:3.0f}% |{bar:40}{r_bar}{bar:-10b}"):
-                # Sort each datapoint, assigning to nearest centroid
-                sorted_points = [[] for _ in range(num_of_clusters)]
-                for x in set_of_points:
-                    dists = [np.linalg.norm(np.array(x["f"]) - np.array(centroid["f"])) for centroid in centroids]
-                    centroid_idx = np.argmin(dists)
-                    sorted_points[centroid_idx].append(x)
-                # Push current centroids to previous, reassign centroids as mean of the points belonging to them
-                prev_centroids = centroids
-                centroids = [Pareto.centroid_of_set(cluster) if len(cluster) != 0 else centroid for cluster, centroid in zip(sorted_points, prev_centroids)]
-                if np.array_equal(centroids, prev_centroids):
+            F = Pareto.normalized_objectives(set_of_points)
+            # k-means++ initialization: a random point first, then each new centroid with probability proportional to the
+            # squared distance from the NEAREST centroid already chosen; chosen points are never picked again, and if all
+            # remaining points coincide with the centroids one of them is picked uniformly
+            centers = [random.randrange(len(set_of_points))]
+            for _ in range(num_of_clusters - 1):
+                d2 = np.min([np.sum((F - F[c]) ** 2, axis = 1) for c in centers], axis = 0)
+                d2[centers] = 0
+                if np.sum(d2) > 0:
+                    centers.append(int(np.random.choice(len(F), p = d2 / np.sum(d2))))
+                else:
+                    centers.append(random.choice([i for i in range(len(F)) if i not in centers]))
+            # Iterate, assigning each point to the nearest centroid and moving each centroid to the medoid of its cluster
+            for _ in range(max_iterations):
+                labels = [int(np.argmin([np.linalg.norm(F[i] - F[c]) for c in centers])) for i in range(len(F))]
+                clusters = [[i for i, l in enumerate(labels) if l == k] for k in range(len(centers))]
+                new_centers = [Pareto.medoid(F, members) if len(members) > 0 else c for members, c in zip(clusters, centers)]
+                if new_centers == centers:
                     break
-            return centroids
+                centers = new_centers
+            # an empty cluster keeps its previous centroid, which may coincide with another one: return each point once
+            return [set_of_points[c] for c in dict.fromkeys(centers)]
         elif num_of_clusters == 1:
             return [Pareto.centroid_of_set(set_of_points)]
         else:
