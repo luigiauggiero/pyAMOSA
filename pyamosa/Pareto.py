@@ -225,18 +225,28 @@ class Pareto:
         f = [s["f"] for s in self.candidate_solutions] + [x["f"] for x in additional_points if additional_points is not None]
         return np.nanmax(f, axis = 0) - np.nanmin(f, axis = 0)
     
+    @staticmethod
+    def safe_span(lo, hi, rel_tol = 1e-12):
+        """Range of each objective; ranges below a (relative) tolerance are replaced by 1, so that an objective with
+        no spread does not contribute to normalized distances and never causes a division by zero."""
+        lo, hi = np.asarray(lo, dtype = float), np.asarray(hi, dtype = float)
+        span = hi - lo
+        tol = rel_tol * np.maximum(1.0, np.maximum(np.abs(lo), np.abs(hi)))
+        return np.where(span > tol, span, 1.0)
+
     def compute_deltas(self):
-        objectives = np.array([s["f"] for s in self.candidate_solutions])
+        objectives = np.array([s["f"] for s in self.candidate_solutions], dtype = float)
         nadir = np.nanmax(objectives, axis = 0)
         ideal = np.nanmin(objectives, axis = 0)
         C_actual_prev = 0
         normalized_objectives = np.array([])
         try:
-            normalized_objectives = np.array([[(p - i) / (n - i) for p, i, n in zip(x, ideal, nadir)] for x in objectives[:]])
+            normalized_objectives = (objectives - ideal) / Pareto.safe_span(ideal, nadir)
             retvalue = (0, 0, 0, 0, 0)
             if self.nadir is not None and self.ideal is not None and self.old_norm_objectives is not None and len(self.old_norm_objectives) != 0:
-                delta_nad = np.nanmax([(nad_t_1 - nad_t) / (nad_t_1 - id_t) for nad_t_1, nad_t, id_t in zip(self.nadir, nadir, ideal)])
-                delta_ideal = np.nanmax([(id_t_1 - id_t) / (nad_t_1 - id_t) for id_t_1, id_t, nad_t_1 in zip(self.ideal, ideal, self.nadir)])
+                prev_nadir, prev_ideal = np.asarray(self.nadir, dtype = float), np.asarray(self.ideal, dtype = float)
+                delta_nad = np.nanmax((prev_nadir - nadir) / Pareto.safe_span(ideal, prev_nadir))
+                delta_ideal = np.nanmax((prev_ideal - ideal) / Pareto.safe_span(ideal, prev_nadir))
                 phy = Pareto.inverted_generational_distance(self.old_norm_objectives, normalized_objectives)
                 self.phy.append(phy)
                 C_prev_actual = Pareto.coverage(self.old_norm_objectives, normalized_objectives)
@@ -248,7 +258,8 @@ class Pareto:
             self.old_norm_objectives = normalized_objectives
             return retvalue
         except (RuntimeWarning, RuntimeError, FloatingPointError) as e:
-            self.phy.append(0)
+            # a numerical problem is not evidence of convergence: record NaN, which never satisfies the early-termination test
+            self.phy.append(np.nan)
             return (0, 0, 0, 0, 0)
     
     def plot_front(self, problem : Problem, pdf_file : str, fig_title : str = "Pareto front", axis_labels : list = None, color = "k", marker = "."):

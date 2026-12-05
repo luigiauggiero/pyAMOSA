@@ -100,10 +100,10 @@ class Optimizer:
             self.current_temperature *= self.config.cooling_factor
             self.annealing(problem, current_point)
             self.n_eval += self.config.annealing_iterations
-            self.print_statistics(problem.num_of_constraints)
             if self.archive.size() > self.config.archive_soft_limit:
                 self.archive.clustering(problem, self.config.archive_hard_limit, self.config.clustering_max_iterations)
-                self.print_statistics(problem.num_of_constraints)
+            # statistics (and the convergence measure used by the early-termination criterion) once per temperature step
+            self.print_statistics(problem.num_of_constraints)
             self.save_checkpoint()
             problem.store_cache(self.config.cache_dir)
             pbar.update(1)
