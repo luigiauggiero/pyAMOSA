@@ -53,7 +53,7 @@ class DynamicRandomGroupingOptimizer(Optimizer):
         while not termination_criterion.check_termination(self):
             self.current_temperature *= self.config.cooling_factor
             self.random_variable_grouping(problem.num_of_variables)
-            self.annealing(problem, current_point)
+            current_point = self.annealing(problem, current_point)
             self.update_group_score()
             self.n_eval += self.config.annealing_iterations
             self.print_statistics(problem.num_of_constraints)

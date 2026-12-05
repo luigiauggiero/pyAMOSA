@@ -98,7 +98,8 @@ class Optimizer:
         pbar = tqdm(total = tot_iterations, desc = "Cooling the matter: ", leave = False, bar_format="{desc:30} {percentage:3.0f}% |{bar:40}{r_bar}{bar:-10b}")
         while not termination_criterion.check_termination(self):
             self.current_temperature *= self.config.cooling_factor
-            self.annealing(problem, current_point)
+            # continue from where the previous temperature step stopped (AMOSA keeps current-pt across temperatures)
+            current_point = self.annealing(problem, current_point)
             self.n_eval += self.config.annealing_iterations
             if self.archive.size() > self.config.archive_soft_limit:
                 self.archive.clustering(problem, self.config.archive_hard_limit, self.config.clustering_max_iterations)
@@ -154,6 +155,7 @@ class Optimizer:
                     current_point = new_point
                     if self.archive.size() > self.config.archive_soft_limit:
                         self.archive.clustering(problem, self.config.archive_hard_limit, self.config.clustering_max_iterations)
+        return current_point
 
 
     def print_header(self, num_of_constraints):
