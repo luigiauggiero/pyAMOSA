@@ -102,12 +102,17 @@ class Pareto:
         assert max_iterations > 0
         if 1 < num_of_clusters < len(set_of_points):
             F = Pareto.normalized_objectives(set_of_points)
-            # Initialize the centroids: a random point first, then the others with probabilities proportional to their
-            # distances to the centroids already chosen (all distances on normalized objectives)
+            # k-means++ initialization: a random point first, then each new centroid with probability proportional to the
+            # squared distance from the NEAREST centroid already chosen; chosen points are never picked again, and if all
+            # remaining points coincide with the centroids one of them is picked uniformly
             centers = [random.randrange(len(set_of_points))]
             for _ in range(num_of_clusters - 1):
-                dists = np.array([np.sum([np.linalg.norm(F[i] - F[c]) for c in centers]) for i in range(len(F))])
-                centers.append(int(np.random.choice(len(F), p = dists / np.sum(dists))))
+                d2 = np.min([np.sum((F - F[c]) ** 2, axis = 1) for c in centers], axis = 0)
+                d2[centers] = 0
+                if np.sum(d2) > 0:
+                    centers.append(int(np.random.choice(len(F), p = d2 / np.sum(d2))))
+                else:
+                    centers.append(random.choice([i for i in range(len(F)) if i not in centers]))
             # Iterate, assigning each point to the nearest centroid and moving each centroid to the medoid of its cluster
             for _ in range(max_iterations):
                 labels = [int(np.argmin([np.linalg.norm(F[i] - F[c]) for c in centers])) for i in range(len(F))]
@@ -116,7 +121,8 @@ class Pareto:
                 if new_centers == centers:
                     break
                 centers = new_centers
-            return [set_of_points[c] for c in centers]
+            # an empty cluster keeps its previous centroid, which may coincide with another one: return each point once
+            return [set_of_points[c] for c in dict.fromkeys(centers)]
         elif num_of_clusters == 1:
             return [Pareto.centroid_of_set(set_of_points)]
         else:
