@@ -84,6 +84,7 @@ class Optimizer:
 
     def run_hill_climbing(self, climber, problem):
         climber.run(self.config.archive_soft_limit * self.config.archive_gamma, self.config.hill_climbing_iterations)
+        self.archive.remove_dominated()
         problem.archive_to_cache(self.archive)
         if self.archive.size() > self.config.archive_hard_limit:
             self.archive.clustering(problem, self.config.archive_hard_limit, self.config.clustering_max_iterations)
